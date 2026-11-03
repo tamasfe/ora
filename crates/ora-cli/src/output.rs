@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 /// How a list command renders its results.
 #[derive(ValueEnum, Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub(crate) enum OutputFormat {
+pub enum OutputFormat {
     /// Human-readable table.
     #[default]
     Table,

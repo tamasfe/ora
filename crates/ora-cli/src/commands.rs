@@ -62,19 +62,20 @@ pub(crate) fn parse_label_filters<S: AsRef<str>>(filters: &[S]) -> Vec<LabelFilt
 }
 
 /// Command-line client for the ora scheduler.
+#[doc(hidden)]
 #[derive(Parser)]
 #[clap(name = "ora", version, about)]
-pub(crate) struct Cli {
+pub struct Cli {
     /// The URL to the ora server.
     #[arg(global = true, long)]
-    pub(crate) url: Option<String>,
+    pub url: Option<String>,
 
     /// The output format of list commands.
     #[arg(global = true, long = "output", short = 'o', default_value = "table")]
-    pub(crate) output: OutputFormat,
+    pub output: OutputFormat,
 
     #[command(subcommand)]
-    pub(crate) command: Option<Command>,
+    pub command: Option<crate::Command>,
 }
 
 #[allow(clippy::large_enum_variant)]

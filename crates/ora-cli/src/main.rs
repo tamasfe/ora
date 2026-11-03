@@ -5,12 +5,7 @@ use ora::proto::admin::v1::admin_service_client::AdminServiceClient;
 use tonic::transport::Endpoint;
 use tracing::Level;
 
-use crate::commands::Cli;
-
-mod commands;
-mod completions;
-mod output;
-mod tui;
+use ora_cli::Cli;
 
 fn main() {
     clap_complete::CompleteEnv::with_factory(Cli::command).complete();

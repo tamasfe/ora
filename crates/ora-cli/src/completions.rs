@@ -1,11 +1,11 @@
-use std::{ffi::OsStr, fmt::Write, time::Duration};
+use std::{ffi::OsStr, fmt::Write, sync::OnceLock, time::Duration};
 
 use clap::Parser;
 use clap_complete::CompletionCandidate;
 use futures::TryStreamExt;
 use ora::{
-    JobFilters, JobTypeId, ScheduleFilters, ScheduleStatus, execution::ExecutionStatus,
-    proto::admin::v1::admin_service_client::AdminServiceClient,
+    AdminClient, JobFilters, JobTypeId, ScheduleFilters, ScheduleStatus,
+    execution::ExecutionStatus, proto::admin::v1::admin_service_client::AdminServiceClient,
 };
 use tokio::time::timeout;
 use tonic::transport::Endpoint;
@@ -28,10 +28,6 @@ fn job_id_completions(active_only: bool) -> Vec<CompletionCandidate> {
         job_type_id: Option<String>,
     }
 
-    let Some(ora_url) = get_ora_url() else {
-        return vec![];
-    };
-
     let job_type_id = OraArgs::try_parse_from(std::env::args().skip(2))
         .ok()
         .and_then(|args| JobTypeId::new(args.job_type_id?).ok());
@@ -41,9 +37,9 @@ fn job_id_completions(active_only: bool) -> Vec<CompletionCandidate> {
         .build()
         .unwrap()
         .block_on(async move {
-            let client = ora::AdminClient::new(AdminServiceClient::new(
-                Endpoint::from_shared(ora_url).unwrap().connect_lazy(),
-            ));
+            let Some(client) = completion_client() else {
+                return vec![];
+            };
 
             let mut filters = JobFilters::all();
 
@@ -127,10 +123,6 @@ fn schedule_id_completions(active_only: bool) -> Vec<CompletionCandidate> {
         job_type_id: Option<String>,
     }
 
-    let Some(ora_url) = get_ora_url() else {
-        return vec![];
-    };
-
     let job_type_id = OraArgs::try_parse_from(std::env::args().skip(2))
         .ok()
         .and_then(|args| JobTypeId::new(args.job_type_id?).ok());
@@ -140,9 +132,9 @@ fn schedule_id_completions(active_only: bool) -> Vec<CompletionCandidate> {
         .build()
         .unwrap()
         .block_on(async move {
-            let client = ora::AdminClient::new(AdminServiceClient::new(
-                Endpoint::from_shared(ora_url).unwrap().connect_lazy(),
-            ));
+            let Some(client) = completion_client() else {
+                return vec![];
+            };
 
             let mut filters = ScheduleFilters::all();
 
@@ -218,18 +210,14 @@ fn schedule_id_completions(active_only: bool) -> Vec<CompletionCandidate> {
 }
 
 pub(crate) fn complete_job_type(_: &OsStr) -> Vec<CompletionCandidate> {
-    let Some(ora_url) = get_ora_url() else {
-        return vec![];
-    };
-
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(async move {
-            let client = ora::AdminClient::new(AdminServiceClient::new(
-                Endpoint::from_shared(ora_url).unwrap().connect_lazy(),
-            ));
+            let Some(client) = completion_client() else {
+                return vec![];
+            };
 
             let mut job_types = timeout(Duration::from_secs(10), client.list_job_types())
                 .await
@@ -250,6 +238,25 @@ pub(crate) fn complete_job_type(_: &OsStr) -> Vec<CompletionCandidate> {
 
             candidates
         })
+}
+
+/// The function creating the client for completions, set by [`crate::set_completion_client`].
+pub(crate) static COMPLETION_CLIENT: OnceLock<fn() -> Option<AdminClient>> = OnceLock::new();
+
+/// Create the client for completions, must be called within a tokio runtime.
+///
+/// Uses the function set by [`crate::set_completion_client`] if any,
+/// otherwise connects to the URL from [`get_ora_url`].
+fn completion_client() -> Option<AdminClient> {
+    if let Some(create_client) = COMPLETION_CLIENT.get() {
+        return create_client();
+    }
+
+    let url = get_ora_url()?;
+
+    Some(AdminClient::new(AdminServiceClient::new(
+        Endpoint::from_shared(url).ok()?.connect_lazy(),
+    )))
 }
 
 /// Get the ora URL for completions.
