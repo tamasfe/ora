@@ -148,6 +148,11 @@ async fn end_to_end() {
             .expect("the timed out execution still occupies the queue")
             .unwrap();
         assert!(job.output_json().await.unwrap().is_some());
+
+        timeout(Duration::from_secs(5), job.executions_changed())
+            .await
+            .expect("executions_changed waits on a terminated job")
+            .unwrap();
     }
 
     // Panicking handlers are reported as failures and free their capacity.

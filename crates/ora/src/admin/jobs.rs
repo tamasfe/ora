@@ -662,6 +662,13 @@ impl<J> Job<J> {
     pub async fn executions_changed(&mut self) -> crate::Result<()> {
         let mut last_execution = self.executions().await?.last().cloned();
 
+        if last_execution
+            .as_ref()
+            .is_some_and(|execution| execution.status().is_terminal())
+        {
+            return Ok(());
+        }
+
         loop {
             let new_executions = self.executions().await?;
 
